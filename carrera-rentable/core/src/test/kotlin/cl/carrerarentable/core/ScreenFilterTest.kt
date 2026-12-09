@@ -85,6 +85,28 @@ class ScreenFilterTest {
     }
 
     @Test
+    fun verticalSidePanelOnlyRemovesWhatIsInsideIt() {
+        // Pantalla de 1080 px: tarjeta de Uber a la izquierda, panel vertical a la derecha (x 720-1060)
+        // a la misma altura.
+        fun r(text: String, top: Int, left: Int, right: Int) = ScreenLine(text, top, top + 30, left, right)
+        val screen = listOf(
+            r("✅ RENTABLE", 600, 760, 1040), r("$801/km", 640, 760, 1040), r("$3.605", 700, 760, 1040),
+            r("PAGAN", 730, 760, 1040), r("4,5 km", 760, 760, 1040), r("14 min", 800, 760, 1040),
+            r("$11.592", 840, 760, 1040), r("POR HORA", 870, 760, 1040),
+            r("Uber Priority", 560, 40, 400), r("CLP3,605", 620, 40, 400), r("4 min • 1.8 km", 720, 40, 500),
+            r("14 min • 2.7 km", 860, 40, 500), r("Aceptar", 1600, 40, 1040),
+        )
+        val cleaned = ScreenFilter.removeOwnPanel(screen)
+        assertNotNull(cleaned)
+        val texts = cleaned.map { it.text }
+        assertTrue("CLP3,605" in texts && "14 min • 2.7 km" in texts, texts.toString())
+        assertTrue(texts.none { it.contains("RENTABLE") || it == "$801/km" })
+        val o = OfferParser.parseRequest(texts)
+        assertNotNull(o)
+        assertEquals(3605.0, o.price)
+    }
+
+    @Test
     fun acceptButtonIsRequired() {
         assertTrue(ScreenFilter.hasAcceptButton(listOf("$1.847", "Toca para aceptar la solicitud.")))
         assertTrue(ScreenFilter.hasAcceptButton(listOf("Aceptar")))

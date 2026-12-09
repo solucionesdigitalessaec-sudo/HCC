@@ -233,7 +233,10 @@ class ShiftService : Service() {
                 val raw = result.textBlocks
                     .flatMap { it.lines }
                     .sortedWith(compareBy({ it.boundingBox?.top ?: 0 }, { it.boundingBox?.left ?: 0 }))
-                    .map { ScreenLine(it.text, it.boundingBox?.top ?: 0, it.boundingBox?.bottom ?: 0) }
+                    .map { l ->
+                        val b = l.boundingBox
+                        ScreenLine(l.text, b?.top ?: 0, b?.bottom ?: 0, b?.left ?: 0, b?.right ?: Int.MAX_VALUE)
+                    }
                 // Lectura rápida solo mientras en pantalla haya km o montos.
                 if (raw.any { INTERESTING.containsMatchIn(it.text) }) {
                     fastUntil = android.os.SystemClock.elapsedRealtime() + FAST_WINDOW_MS

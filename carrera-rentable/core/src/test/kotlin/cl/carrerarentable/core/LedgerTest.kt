@@ -89,4 +89,27 @@ class LedgerTest {
         val row = csv.lines()[1]
         assertTrue(row.startsWith("18-11-2026;10:59;Uber;2102;1,0;3,6;4,6;11;"), row)
     }
+
+    @Test
+    fun csvRoundTrip() {
+        val trips = listOf(
+            Trip(time = 1000L, app = "Uber", price = 2102.0, pickupKm = 1.0, tripKm = 3.6, minutes = 11.0, source = "auto"),
+            Trip(time = 2000L, app = "Cabify", price = 11258.0, pickupKm = 2.0, tripKm = 15.8, minutes = 81.0, source = "historial"),
+        )
+        val csv = LedgerCsv.build(trips, car, 15.25) { (if (it == 1000L) "18-11-2026" else "19-11-2026") to "10:59" }
+        val back = LedgerCsv.parse(csv) { d, _ -> if (d == "18-11-2026") 1000L else 2000L }
+        assertEquals(2, back.size)
+        assertEquals(trips[0].copy(id = 0), back[0])
+        assertEquals(15.8, back[1].tripKm)
+        assertEquals("historial", back[1].source)
+    }
+
+    @Test
+    fun csvWithCommasAndThousands() {
+        val csv = "fecha,hora,app,monto,km_recogida,km_viaje\n20-11-2026,08:15,Uber,\"3.605\",1.8,2.7\n"
+        val back = LedgerCsv.parse(csv.replace("\"", "")) { _, _ -> 5L }
+        assertEquals(1, back.size)
+        assertEquals(3605.0, back[0].price)
+        assertEquals(1.8, back[0].pickupKm)
+    }
 }

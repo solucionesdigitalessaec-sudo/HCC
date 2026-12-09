@@ -29,7 +29,7 @@ import java.util.Locale
 /** Bitácora de carreras aceptadas y resumen de ganancias reales (hoy / semana / mes). */
 class LogActivity : Activity() {
 
-    private enum class Period(val label: String) { HOY("Hoy"), SEMANA("Semana"), MES("Mes") }
+    private enum class Period(val label: String) { HOY("Hoy"), SEMANA("Semana"), MES("Mes"), TODO("Todo") }
 
     private var period = Period.HOY
     private lateinit var tabs: LinearLayout
@@ -97,6 +97,7 @@ class LogActivity : Activity() {
         actions.addView(button("+ Agregar carrera") { editTrip(null) }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(button("Exportar a Excel") { exportCsv() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         col.addView(actions)
+        col.addView(button("Importar desde Excel (CSV)") { importCsv() })
         importButton = button("") { toggleImport() }.apply { minHeight = dp(52) }
         col.addView(importButton)
 
@@ -183,6 +184,7 @@ class LogActivity : Activity() {
                 c.add(Calendar.DAY_OF_MONTH, -back)
             }
             Period.MES -> c.set(Calendar.DAY_OF_MONTH, 1)
+            Period.TODO -> return 0L to Calendar.getInstance().apply { add(Calendar.YEAR, 5) }.timeInMillis
         }
         val end = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
         return c.timeInMillis to end
@@ -444,10 +446,44 @@ class LogActivity : Activity() {
         startActivityForResult(i, REQ_EXPORT)
     }
 
+    /** Recuperar carreras desde un CSV exportado por KMRentable (por ejemplo, después de reinstalar). */
+    private fun importCsv() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel"))
+        @Suppress("DEPRECATION")
+        startActivityForResult(i, REQ_IMPORT)
+    }
+
+    private fun doImport(uri: android.net.Uri) {
+        Thread {
+            val text = runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+            val fmt = SimpleDateFormat("dd-MM-yyyy HH:mm", Locale.ROOT)
+            val fmt2 = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT)
+            val trips = if (text == null) emptyList() else LedgerCsv.parse(text) { d, h ->
+                runCatching { fmt.parse("$d $h")?.time }.getOrNull() ?: runCatching { fmt2.parse("$d $h")?.time }.getOrNull()
+            }
+            // Clave por fecha, hora y monto: importar el mismo archivo dos veces no duplica.
+            var nuevas = 0
+            trips.forEach { t -> if (log.upsertByKey("csv|${t.time}|${t.price.toLong()}", t)) nuevas++ }
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (trips.isEmpty()) "No se encontraron carreras en el archivo" else "Importadas: $nuevas nuevas de ${trips.size}",
+                    Toast.LENGTH_LONG,
+                ).show()
+                refresh()
+            }
+        }.start()
+    }
+
     @Deprecated("API de Activity sin AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_IMPORT) {
+            data?.data?.takeIf { resultCode == RESULT_OK }?.let { doImport(it) }
+            return
+        }
         if (requestCode == REQ_CAPTURE) {
             if (resultCode == RESULT_OK && data != null) {
                 ShiftService.start(this, resultCode, data)
@@ -492,5 +528,6 @@ class LogActivity : Activity() {
         private const val REQ_EXPORT = 51
         private val APPS = listOf("Uber", "Cabify", "DiDi")
         private const val REQ_CAPTURE = 52
+        private const val REQ_IMPORT = 53
     }
 }

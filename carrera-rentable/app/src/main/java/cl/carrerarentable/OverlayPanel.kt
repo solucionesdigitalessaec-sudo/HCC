@@ -43,8 +43,10 @@ class OverlayPanel(
     fun show(ev: Evaluation, rules: Rules, hideAfterSeconds: Int) {
         hide()
         val metrics = service.resources.displayMetrics
+        val side = SettingsStore.panelSide(service)
         val lp = WindowManager.LayoutParams(
-            (metrics.widthPixels * 0.95).toInt(),
+            // Costado derecho: angosto (~36% del ancho) para no tapar Waze ni la tarjeta de la solicitud.
+            if (side) (metrics.widthPixels * 0.36).toInt() else (metrics.widthPixels * 0.95).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             // WATCH_OUTSIDE_TOUCH: un toque en cualquier otra parte de la pantalla también cierra el panel
@@ -53,10 +55,17 @@ class OverlayPanel(
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = SettingsStore.overlayY(service)
+            if (side) {
+                gravity = Gravity.TOP or Gravity.END
+                x = dp(4)
+                // Por defecto a un tercio de la altura: bajo la instrucción de Waze y sobre la tarjeta de la solicitud.
+                y = SettingsStore.overlayY(service).takeIf { it >= 0 } ?: (metrics.heightPixels * 0.30).toInt()
+            } else {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = SettingsStore.overlayY(service)
+            }
         }
-        val v = build(ev, rules)
+        val v = if (side) buildVertical(ev, rules) else build(ev, rules)
         attachDrag(v, lp)
         runCatching { wm.addView(v, lp) }.onSuccess { view = v; updateBounds(v) }
         if (hideAfterSeconds > 0) handler.postDelayed(hideRunnable, hideAfterSeconds * 1000L)
@@ -190,6 +199,63 @@ class OverlayPanel(
             })
         }
         root.addView(row)
+        return root
+    }
+
+    /**
+     * Panel vertical angosto para el costado derecho. De arriba a abajo: veredicto, $/km, motivo,
+     * pagan, km, minutos y por hora. "RENTABLE" queda arriba y "POR HORA" es la última línea
+     * (así lo reconoce ScreenFilter en las capturas).
+     */
+    private fun buildVertical(ev: Evaluation, rules: Rules): View {
+        val o = ev.offer
+        val radius = dp(14).toFloat()
+        val root = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.parseColor("#F5111827"), 14)
+            clipToOutline = true
+            elevation = dp(8).toFloat()
+        }
+        val header = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (ev.profitable) "#16A34A" else "#DC2626"))
+                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+            }
+        }
+        header.addView(text(if (ev.profitable) "✅ RENTABLE" else "❌ NO RENTABLE", 12f, white, bold = true).apply { maxLines = 1 })
+        header.addView(text(Money.clp(ev.perKm), 30f, white, bold = true).apply { includeFontPadding = false; maxLines = 1 })
+        header.addView(text("por km", 11f, white).apply { alpha = 0.9f })
+        val why = when {
+            !ev.paymentOk -> if (o.payment == Payment.CASH) "💵 EFECTIVO" else "⚠️ SIN TARJETA"
+            !ev.perKmOk -> "faltan ${Money.clp(rules.minPerKm * o.distanceKm - o.price)}"
+            else -> if (o.payment == Payment.CARD) "💳 tarjeta" else null
+        }
+        if (why != null) header.addView(text(why, 11f, white, bold = !ev.paymentOk).apply { maxLines = 2 })
+        root.addView(header)
+
+        val hourColor = when {
+            ev.perHour == null -> muted
+            rules.minPerHour <= 0 -> white
+            ev.perHourOk -> green
+            else -> red
+        }
+        val body = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(4), dp(6), dp(6))
+        }
+        fun item(value: String, label: String, color: Int) {
+            body.addView(text(value, 16f, color, bold = true).apply { maxLines = 1; setPadding(0, dp(3), 0, 0) })
+            body.addView(text(label, 9f, muted, bold = true).apply { maxLines = 1 })
+        }
+        item(Money.clp(o.price), "PAGAN", white)
+        if (rules.costPerKm > 0 || rules.retentionPct > 0) item(Money.clp(ev.net), "TE QUEDAN", if (ev.net > 0) green else red)
+        item("${Money.decimal(o.distanceKm)} km", "KM", white)
+        item(o.durationMin?.let { "${Math.round(it)} min" } ?: "—", "MINUTOS", white)
+        item(ev.perHour?.let { Money.clp(it) } ?: "—", "POR HORA", hourColor)
+        root.addView(body)
         return root
     }
 

@@ -142,4 +142,37 @@ object LedgerCsv {
         }
         return sb.toString()
     }
+
+    /**
+     * Lee un CSV exportado por KMRentable (o una planilla con las mismas columnas).
+     * Columnas por nombre: fecha, hora, app, monto, km_recogida, km_viaje, minutos, origen.
+     * Acepta ";" o "," como separador de columnas y coma o punto decimal.
+     */
+    fun parse(text: String, parseTime: (date: String, hour: String) -> Long?): List<Trip> {
+        val lines = text.removePrefix("\uFEFF").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return emptyList()
+        val sep = if (lines[0].count { it == ';' } >= lines[0].count { it == ',' }) ';' else ','
+        val head = lines[0].split(sep).map { it.trim().lowercase() }
+        fun col(name: String) = head.indexOf(name)
+        val iDate = col("fecha"); val iHour = col("hora"); val iApp = col("app"); val iPrice = col("monto")
+        val iPick = col("km_recogida"); val iRide = col("km_viaje"); val iMin = col("minutos"); val iSrc = col("origen")
+        if (iDate < 0 || iHour < 0 || iPrice < 0) return emptyList()
+        fun num(s: String?): Double? {
+            val v = s?.trim()?.replace("$", "")?.replace(" ", "") ?: return null
+            if (v.isEmpty()) return null
+            val n = if (Regex("""-?\d{1,3}(\.\d{3})+""").matches(v)) v.replace(".", "") else v.replace(',', '.')
+            return n.toDoubleOrNull()
+        }
+        return lines.drop(1).mapNotNull { line ->
+            val c = line.split(sep)
+            fun at(i: Int) = if (i >= 0) c.getOrNull(i)?.trim() else null
+            val time = parseTime(at(iDate) ?: return@mapNotNull null, at(iHour) ?: return@mapNotNull null) ?: return@mapNotNull null
+            val price = num(at(iPrice))?.takeIf { it > 0 } ?: return@mapNotNull null
+            Trip(
+                time = time, app = at(iApp)?.ifBlank { null } ?: "Otra", price = price,
+                pickupKm = num(at(iPick)) ?: 0.0, tripKm = num(at(iRide)) ?: 0.0,
+                minutes = num(at(iMin)), source = at(iSrc)?.ifBlank { null } ?: "manual",
+            )
+        }
+    }
 }

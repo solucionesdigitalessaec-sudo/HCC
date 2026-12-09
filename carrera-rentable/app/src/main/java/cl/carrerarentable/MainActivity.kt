@@ -37,6 +37,7 @@ class MainActivity : Activity() {
     private lateinit var autoLog: CheckBox
     private lateinit var lightMode: CheckBox
     private lateinit var keepOn: CheckBox
+    private lateinit var panelSide: CheckBox
     private lateinit var hideSec: EditText
     private lateinit var vibrate: CheckBox
     private lateinit var cardOnly: CheckBox
@@ -126,6 +127,12 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> SettingsStore.setKeepScreenOn(this@MainActivity, v) }
         }
         col.addView(keepOn)
+        panelSide = CheckBox(this).apply {
+            text = "Panel vertical en el costado derecho (no tapa la instrucción de Waze). Desmarcado: panel horizontal arriba."
+            isChecked = SettingsStore.panelSide(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> SettingsStore.setPanelSide(this@MainActivity, v) }
+        }
+        col.addView(panelSide)
         col.addView(note(
             "Al empezar, Android pregunta si permites grabar la pantalla: elige \"Pantalla completa\" y toca " +
                 "\"Empezar\". Android lo pregunta en cada turno; no se puede guardar. Luego abre Uber, Cabify o DiDi."

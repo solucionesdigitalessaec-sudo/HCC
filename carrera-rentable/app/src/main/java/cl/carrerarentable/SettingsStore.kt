@@ -72,8 +72,13 @@ object SettingsStore {
     fun sound(c: Context) = prefs(c).getBoolean("sonido", true)
     fun setSound(c: Context, v: Boolean) = prefs(c).edit().putBoolean("sonido", v).apply()
 
-    fun overlayY(c: Context) = prefs(c).getInt("panel_y", 140)
-    fun setOverlayY(c: Context, y: Int) = prefs(c).edit().putInt("panel_y", y).apply()
+    /** Panel vertical en el costado derecho (true, por defecto) o horizontal arriba (false). */
+    fun panelSide(c: Context) = prefs(c).getBoolean("panel_costado", true)
+    fun setPanelSide(c: Context, v: Boolean) = prefs(c).edit().putBoolean("panel_costado", v).apply()
+
+    /** Posición vertical del panel (se guarda aparte para cada diseño). -1 = posición por defecto. */
+    fun overlayY(c: Context) = if (panelSide(c)) prefs(c).getInt("panel_y_costado", -1) else prefs(c).getInt("panel_y", 140)
+    fun setOverlayY(c: Context, y: Int) = prefs(c).edit().putInt(if (panelSide(c)) "panel_y_costado" else "panel_y", y).apply()
 
     /** Último texto leído de una app de conductor (para revisar si algo no se detecta bien). */
     fun lastText(c: Context) = prefs(c).getString("ultimo_texto", "") ?: ""
