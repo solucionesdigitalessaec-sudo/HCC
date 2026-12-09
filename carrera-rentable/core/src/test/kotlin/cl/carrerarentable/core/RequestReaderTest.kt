@@ -182,4 +182,24 @@ class RequestReaderTest {
         // 2 min y 900 km: ni con un decimal tiene sentido.
         assertNull(OfferParser.parseRequest(listOf("CLP4,206", "2 min • 900 km", "15 min • 7.4 km", "Aceptar")))
     }
+
+    @Test
+    fun scheduledRideIsDetected() {
+        val o = OfferParser.parseRequest(
+            listOf("Viaje programado", "Recogida a las 14:30", "CLP9,518", "4 min • 1.6 km", "Pago con tarjeta", "29 min • 25.0 km", "Aceptar")
+        )
+        assertNotNull(o)
+        assertTrue(o.scheduled)
+        val r = OfferParser.parseRequest(listOf("Reserva · hoy 18:45", "$ 7.000 para ti", "10 min · 3 km", "20 min · 8 km"))
+        assertTrue(r?.scheduled == true)
+    }
+
+    @Test
+    fun cabifyReservasTabIsNotScheduled() {
+        val o = OfferParser.parseRequest(listOf("Cabify", "$ 3.855 para ti", "14 min · 4 km", "17 min · 5 km", "Inicio", "Reservas", "Promos", "Billetera"))
+        assertNotNull(o)
+        assertFalse(o.scheduled)
+        val n = OfferParser.parseRequest(uberRequest)
+        assertFalse(n!!.scheduled)
+    }
 }

@@ -48,7 +48,8 @@ android {
 
     buildTypes {
         debug {
-            if (fixedSigning != null) signingConfig = fixedSigning
+            // El APK se firma con la clave de subida (no vence); si no está, con la clave de la caché.
+            (uploadSigning ?: fixedSigning)?.let { signingConfig = it }
         }
         release {
             isMinifyEnabled = false

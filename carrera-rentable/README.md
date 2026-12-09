@@ -98,9 +98,11 @@ JDK 17 y SDK de Android. `gradle :core:test :app:assembleDebug`.
 GitHub Actions (`.github/workflows/carrera-rentable-apk.yml`) compila, prueba y publica cada versión.
 
 ### Firma
-Todas las versiones se firman con la misma clave, guardada en la caché privada de GitHub Actions (no
-está en el código). Si pasan más de 7 días sin compilar, GitHub puede borrarla y habrá que desinstalar
-e instalar una vez. Para Google Play se usará una clave de subida guardada como secreto.
+El APK y el AAB se firman con la **clave de subida de Google Play** (secretos `KMR_UPLOAD_KEYSTORE_B64` y
+`KMR_UPLOAD_PASS`, ver `play/CLAVE-DE-SUBIDA.md`). No vence: cada APK se instala encima del anterior aunque
+pasen meses sin compilar. Si faltan los secretos, se usa una clave guardada en la caché de GitHub Actions,
+que GitHub borra tras 7 días sin uso. La app instalada desde Google Play tiene la firma de Google, distinta
+de la del APK: no se puede instalar un APK encima de la versión de Play.
 
 ### Guardar las versiones en el PC
 `powershell -ExecutionPolicy Bypass -File descargar-apks.ps1 -Carpeta C:\src\KmRentable` baja cada

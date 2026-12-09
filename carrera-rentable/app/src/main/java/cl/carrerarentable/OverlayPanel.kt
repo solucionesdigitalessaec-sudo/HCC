@@ -140,7 +140,7 @@ class OverlayPanel(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(6), dp(12), dp(6))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (ev.profitable) "#16A34A" else "#DC2626"))
+                setColor(Color.parseColor(headerColor(ev)))
                 cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
         }
@@ -148,7 +148,7 @@ class OverlayPanel(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        top.addView(text(if (ev.profitable) "✅ RENTABLE" else "❌ NO RENTABLE", 20f, white, bold = true).apply {
+        top.addView(text(verdict(ev, long = true), if (ev.offer.scheduled && ev.profitable) 15f else 20f, white, bold = true).apply {
             maxLines = 1
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -162,7 +162,9 @@ class OverlayPanel(
         })
         header.addView(top)
 
-        val sub = when {
+        val sched = if (o.scheduled && !ev.profitable) "🕒 programado" + (o.scheduledAt?.let { " $it" } ?: "") + " · " else
+            if (o.scheduled && o.scheduledAt != null) "🕒 a las ${o.scheduledAt} · " else ""
+        val sub = sched + when {
             !ev.paymentOk -> if (o.payment == Payment.CASH) "💵 PAGO EN EFECTIVO" else "⚠️ NO SE VE PAGO CON TARJETA"
             else -> {
                 val pay = if (o.payment == Payment.CARD) "💳 Tarjeta · " else ""
@@ -221,11 +223,14 @@ class OverlayPanel(
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(if (ev.profitable) "#16A34A" else "#DC2626"))
+                setColor(Color.parseColor(headerColor(ev)))
                 cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
         }
-        header.addView(text(if (ev.profitable) "✅ RENTABLE" else "❌ NO RENTABLE", 12f, white, bold = true).apply { maxLines = 1 })
+        header.addView(text(verdict(ev, long = false), 12f, white, bold = true).apply { maxLines = 1 })
+        if (ev.offer.scheduled) {
+            header.addView(text("PROGRAMADO" + (ev.offer.scheduledAt?.let { " $it" } ?: ""), 12f, white, bold = true).apply { maxLines = 1 })
+        }
         header.addView(text(Money.clp(ev.perKm), 30f, white, bold = true).apply { includeFontPadding = false; maxLines = 1 })
         header.addView(text("por km", 11f, white).apply { alpha = 0.9f })
         val why = when {
@@ -257,6 +262,20 @@ class OverlayPanel(
         item(ev.perHour?.let { Money.clp(it) } ?: "—", "POR HORA", hourColor)
         root.addView(body)
         return root
+    }
+
+    /** Verde = rentable; naranja = rentable pero programado (reserva); rojo = no rentable. */
+    private fun headerColor(ev: Evaluation) = when {
+        ev.profitable && ev.offer.scheduled -> "#EA580C"
+        ev.profitable -> "#16A34A"
+        else -> "#DC2626"
+    }
+
+    /** Siempre contiene "RENTABLE": así ScreenFilter reconoce el panel en las capturas. */
+    private fun verdict(ev: Evaluation, long: Boolean) = when {
+        ev.profitable && ev.offer.scheduled -> if (long) "🕒 RENTABLE · PROGRAMADO" else "🕒 RENTABLE"
+        ev.profitable -> "✅ RENTABLE"
+        else -> "❌ NO RENTABLE"
     }
 
     private fun text(t: String, sp: Float, color: Int, bold: Boolean = false) = TextView(service).apply {

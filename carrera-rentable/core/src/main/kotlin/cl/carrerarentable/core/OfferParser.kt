@@ -13,6 +13,10 @@ data class RideOffer(
     val durationMin: Double?,
     val legs: List<Leg> = emptyList(),
     val payment: Payment = Payment.UNKNOWN,
+    /** Viaje programado / reserva (no es para ahora). */
+    val scheduled: Boolean = false,
+    /** Hora del viaje programado si se alcanza a leer ("14:30"). */
+    val scheduledAt: String? = null,
 )
 
 /**
@@ -68,6 +72,11 @@ object OfferParser {
      * kilómetros sueltos. Se usa con la lectura por imagen, donde el mapa de fondo trae textos
      * con "km" o "min" que no son de la solicitud.
      */
+    /** Viaje programado o reserva. "Reservas" sola es la pestaña de abajo de Cabify (no cuenta). */
+    private val SCHEDULED = Regex("""programad[oa]|\breserva(do|da)?\b|agendad[oa]|\bscheduled\b|\breservation\b""", opts)
+    private val NAV_TAB = Regex("""(?i)reservas""")
+    private val HOUR = Regex("""\b([01]?\d|2[0-3])[:.][0-5]\d\b""")
+
     private val CASH = Regex("""efectivo|\bcash\b""", opts)
     private val CARD = Regex("""tarjeta|\bcard\b|cr[eé]dito|d[eé]bito""", opts)
 
@@ -87,7 +96,15 @@ object OfferParser {
         for ((k, start) in cards.withIndex()) {
             val end = cards.getOrNull(k + 1) ?: clean.size
             val offer = parse(clean.subList(start, end).joinToString("\n"), requireLegs = true, strict = true)
-            if (offer != null && offer.legs.size == 2) return offer
+            if (offer != null && offer.legs.size == 2) {
+                // La etiqueta "Reserva"/"Programado" puede ir justo arriba del monto de la tarjeta.
+                if (offer.scheduled) return offer
+                val prevEnd = if (k > 0) cards[k - 1] + 1 else 0
+                val above = clean.subList(maxOf(prevEnd, start - 2), start)
+                val sched = above.firstOrNull { l -> SCHEDULED.containsMatchIn(l) && !NAV_TAB.matches(l.trim()) }
+                return if (sched == null) offer
+                else offer.copy(scheduled = true, scheduledAt = HOUR.find(sched)?.value?.replace('.', ':'))
+            }
         }
 
         if (!ScreenFilter.hasAcceptButton(clean)) return null
@@ -142,7 +159,9 @@ object OfferParser {
             CARD.containsMatchIn(text) -> Payment.CARD
             else -> Payment.UNKNOWN
         }
-        return RideOffer(price, distanceKm, durationMin?.takeIf { it > 0 }, legs.map { it.second }, payment)
+        val sched = text.lines().firstOrNull { l -> SCHEDULED.containsMatchIn(l) && !NAV_TAB.matches(l.trim()) }
+        val schedAt = sched?.let { l -> HOUR.find(l)?.value?.replace('.', ':') }
+        return RideOffer(price, distanceKm, durationMin?.takeIf { it > 0 }, legs.map { it.second }, payment, sched != null, schedAt)
     }
 
     /**

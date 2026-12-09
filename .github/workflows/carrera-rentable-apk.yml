@@ -55,11 +55,9 @@ jobs:
           echo "KMR_KEYSTORE=$HOME/.kmrentable-firma/kmrentable.keystore" >> "$GITHUB_ENV"
           echo "KMR_STORE_PASS=$P" >> "$GITHUB_ENV"
 
-      - name: Pruebas y compilación
-        run: gradle :core:test :app:assembleDebug -PbuildNumber=${{ github.run_number }} --no-daemon
-
-      # AAB para Google Play: solo si existe la clave de subida en los secretos del repositorio
-      # (KMR_UPLOAD_KEYSTORE_B64 y KMR_UPLOAD_PASS). Ver carrera-rentable/play/CLAVE-DE-SUBIDA.md.
+      # Clave de subida de Google Play (secretos KMR_UPLOAD_KEYSTORE_B64 y KMR_UPLOAD_PASS, ver
+      # carrera-rentable/play/CLAVE-DE-SUBIDA.md). Firma el APK y el AAB: no vence, así que cada
+      # versión se instala encima de la anterior aunque pasen meses sin compilar.
       - name: Clave de subida para Google Play
         env:
           KS_B64: ${{ secrets.KMR_UPLOAD_KEYSTORE_B64 }}
@@ -74,12 +72,14 @@ jobs:
             echo "Sin clave de subida en los secretos: no se genera el AAB para Google Play."
           fi
 
+      - name: Pruebas y compilación
+        run: gradle :core:test :app:assembleDebug -PbuildNumber=${{ github.run_number }} --no-daemon
+
       - name: AAB para Google Play
         if: env.HAS_UPLOAD == 'true'
         run: |
           gradle :app:bundleRelease -PbuildNumber=${{ github.run_number }} --no-daemon
           cp app/build/outputs/bundle/release/app-release.aab "kmrentable-v${VERSION}.aab"
-          rm -f "$RUNNER_TEMP/kmrentable-upload.jks"
 
       - name: Subir AAB (Artifacts de esta ejecución)
         if: env.HAS_UPLOAD == 'true'

@@ -168,7 +168,7 @@ object OfferController {
         }
         p.show(evaluation, rules, SettingsStore.hideSeconds(c))
         if (sameOffer) return
-        if (SettingsStore.vibrate(c)) buzz(c, evaluation.profitable)
+        if (SettingsStore.vibrate(c)) buzz(c, evaluation.profitable, offer.scheduled)
         if (evaluation.profitable && SettingsStore.sound(c)) Alerts.playProfitable()
     }
 
@@ -188,9 +188,10 @@ object OfferController {
         pendingSignature = null
     }
 
-    private fun buzz(c: Context, good: Boolean) {
+    private fun buzz(c: Context, good: Boolean, scheduled: Boolean = false) {
         val v = c.getSystemService(Vibrator::class.java) ?: return
-        val effect = if (good) VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)
+        val effect = if (scheduled) VibrationEffect.createWaveform(longArrayOf(0, 70, 70, 70, 70, 70), -1) // 3 cortas: programado
+        else if (good) VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)
         else VibrationEffect.createWaveform(longArrayOf(0, 80, 80, 80), -1)
         runCatching { v.vibrate(effect) }
     }
